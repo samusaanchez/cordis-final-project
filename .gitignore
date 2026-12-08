@@ -1,0 +1,7 @@
+*.xlsx
+*.npz
+*.pt
+*.joblib
+lemas.csv
+.ipynb_checkpoints/
+__pycache__/

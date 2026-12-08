@@ -1,0 +1,6 @@
+{
+ "mejor_basico": "tfidf_logreg",
+ "familia": "logreg",
+ "prediccion_nivel1_mejor": "n1_tfidf_logreg",
+ "f1_macro_val_nivel2": 0.3965246132412525
+}

@@ -1,0 +1,26 @@
+# requirements_borrador.txt — proyecto CORDIS (Data Processing, UC3M)
+#
+# BORRADOR. Solo se fijan versiones MEDIDAS en ejecuciones reales en Google Colab
+# (impresas por los notebooks o por el aviso de carga de un artefacto). Las demás
+# dependencias aparecen comentadas porque su versión aún NO se ha medido.
+# Este fichero NO garantiza todavía un entorno reproducible completo:
+#   - las versiones proceden de sesiones de Colab distintas (18 y 19 de noviembre de 2026)
+#     y no se ha comprobado que sean compatibles entre sí instaladas juntas;
+#   - instalar gensim en el runtime pudo cambiar versiones de otras librerías en esa sesión.
+# Se completará cuando cada notebook haya impreso sus versiones.
+
+pandas==2.2.3          # medida en 01_datos_etiquetas_v2 (Colab, 18-nov-2026)
+numpy==2.4.6           # medida en 01_datos_etiquetas_v2 (Colab, 18-nov-2026)
+openpyxl==3.1.5        # medida en 01_datos_etiquetas_v2 (Colab, 18-nov-2026); lectura de .xlsx
+scikit-learn==1.6.1    # versión con la que 03 guardó sus artefactos .joblib (aviso de carga); cargarlos con otra versión no está garantizado
+spacy==3.8.18          # medida en 03_particion_tfidf (Colab, 18-nov-2026)
+gensim==4.4.0          # medida en 04_word2vec (Colab, 19-nov-2026); hubo que instalarla en el runtime
+torch==2.14.1          # medida en 05_mlp_pytorch (Colab CPU, 19-nov-2026, impresa como 2.14.1+cpu); la versión del runtime con GPU no se ha medido
+
+# Sin versión medida todavía (no fijar a ciegas):
+# en_core_web_sm       # modelo de spaCy usado en 03 (estaba disponible en Colab); versión no medida
+# transformers         # 08 y 09 (DistilBERT); se medirá al ejecutarlos
+# scipy                # matrices dispersas (TF-IDF, extensión)
+# matplotlib           # figuras
+# joblib               # guardar y cargar modelos de scikit-learn
+# wordcloud            # opcional, solo para la nube de palabras de 02
