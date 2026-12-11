@@ -1,113 +1,185 @@
 # CORDIS H2020 project classification
 
-Final project of Data Processing (MSc Telecommunication Engineering, UC3M). Multi-class classification of the abstracts of 35,378 H2020 projects from CORDIS into their EuroSciVoc category, comparing TF-IDF, Word2Vec and Transformer representations.
+Final project for Data Processing, MSc in Telecommunication Engineering, Universidad Carlos III de Madrid.
 
-> DRAFT. Sections marked TODO are to be completed by the team before the 11 Dec 2026 deadline (AI-use declaration, contribution statement).
+Can the abstract of a Horizon 2020 research project predict its EuroSciVoc category? We compare sparse word counts, averaged word vectors and Transformer embeddings on the same projects. TF-IDF with logistic regression gave the best macro-F1 among the basic models; fine-tuned DistilBERT had the highest accuracy. The choice depends on whether each category or each project gets equal weight.
 
-## 1. Problem and dataset
+> Results below come from the completed English Colab rerun on 11 December 2026. The downloadable tables and plots in this repository contain the rerun results. The analysis below uses these results only.
 
-- Input: `summary` (abstract) of each project in `projects.xlsx` (35,378 rows, 19 columns). `SciVocCodes.xlsx` maps each EuroSciVoc code to its path (1,013 rows, 1,010 usable codes).
-- Target: first available valid EuroSciVoc code per project, mapped to its level-2 category (39 classes) and its level-1 category (6 classes).
-- 3,326 projects have no code and 70 more have only invalid codes. We keep 31,982 of 35,378 projects (90.40 %); the assignment gives a control of about 90.31 %. We did not drop rows to match it.
-- Strong class imbalance: the largest level-2 class is about 385 times the smallest. Majority-class baseline: accuracy 0.1083, macro-F1 0.0050 (level 2); accuracy 0.3916, macro-F1 0.0938 (level 1).
-- 40 labelled projects share an abstract with another project (19 distinct texts). Duplicates are kept on the same side of the split.
-- The labels were produced by automatic language processing and then validated, so some ambiguity is unavoidable (see the assignment, Section 3).
-- Data is not in this repository. Code reads `projects.xlsx` and `SciVocCodes.xlsx` from a local folder (see `src/datos_v3.py`).
+## Contents
 
-![Level-1 distribution](figures/eda_label1_distribution.png)
-![Level-2 distribution](figures/eda_label2_distribution.png)
-![Abstract length](figures/eda_summary_length.png)
-![Top terms](figures/eda_top_terms.png)
+[Data and labels](#dataset-and-target) · [Experimental design](#experimental-design) · [Training details](#training-details) · [Level 2 results](#results-39-classes) · [Metadata extension](#metadata-extension) · [Level 1 results](#results-six-top-level-fields) · [Reproduction](#reproduction)
 
-## 2. Methodology
+## Dataset and target
 
-- **Split** (notebook 03): stratified 70/15/15 by level-2 class, seed 42: train 22,385, validation 4,799, test 4,798. No abstract appears in more than one part and no class is missing from any part. The test set is used once, in notebook 07.
-- **Preprocessing** (03): spaCy `en_core_web_sm`, lemmas of content words, stop words removed. Contextual embeddings use raw text only.
-- **TF-IDF** (03): `min_df=5`, `max_df=0.5`, sublinear tf, fitted on train only; 16,971 unigram features. Terms removed by `max_df`: project, develop, new. Logistic regression, grid over C and `class_weight`, selected by validation macro-F1.
-- **Word2Vec** (04, 05): trained on the training corpus (gensim 4.4.0); document vector = mean of word vectors. Logistic regression (04) and a PyTorch MLP (05).
-- **Frozen DistilBERT** (08): embeddings from raw text, pooled, then logistic regression.
-- **Fine-tuned DistilBERT** (09): 3 epochs on a Colab T4.
-- **Predictions and evaluation** (06, 07): final comparison on the test set with bootstrap 95 % confidence intervals and paired bootstrap differences in macro-F1.
-- **Extension** (10): add project metadata to the text features (TF-IDF + metadata) and test whether it helps.
-- **Level 1** (11): repeat the best configurations with the 6 first-level classes.
-- Selection metric: macro-F1 on validation. Accuracy is reported as a secondary metric.
+`projects.xlsx` contains 35,378 projects. `SciVocCodes.xlsx` maps EuroSciVoc codes to their hierarchy. We read the codes in their original order and label each abstract with the level-2 ancestor of the first code that reaches level 2. We keep its level-1 ancestor for the six-class experiment. Of the 35,378 projects, 3,326 have no code and 70 have codes but none reaching level 2. We retain **31,982 projects (90.40%) across 39 level-2 categories**. The brief's 90.31% is a check, not a filtering target; the source of the gap is unresolved.
 
-## 3. Results
+Classes are highly imbalanced: the largest has 3,464 projects and the smallest has nine. Forty labelled projects share an abstract with another project (19 distinct repeated texts). We group identical abstracts in the same partition to keep the model from seeing test text during training.
 
-### Validation (level 2, 39 classes)
+![Distribution of projects by EuroSciVoc level-2 class](figures/eda_label2_distribution.png)
 
-| Model | Macro-F1 val | Notebook |
-|---|---|---|
-| Majority baseline | 0.005 | 03 |
-| TF-IDF + LogReg (C=1, balanced) | 0.3965 | 03 |
-| Word2Vec + LogReg (C=0.1) | 0.328 | 04 |
-| Word2Vec + MLP | 0.345 | 05 |
-| DistilBERT frozen + LogReg | 0.312 | 08 |
-| DistilBERT fine-tuned (3 epochs) | 0.368 | 09 |
-| Metadata only + LogReg | 0.026 | 10 |
-| Text + metadata + LogReg | 0.411 | 10 |
+![Distribution across the six level-1 fields](figures/eda_label1_distribution.png)
 
-![TF-IDF validation curve](figures/03_tfidf_logreg_validation_curve.png)
-![Word2Vec validation curve](figures/04_validation_curve.png)
-![MLP learning curves](figures/05_learning_curves.png)
-![Frozen BERT validation curve](figures/08_bert_logreg_validation_curve.png)
-![Fine-tuning learning curves](figures/09_finetuning_learning_curves.png)
+## Experimental design
 
-### Test, evaluated once (level 2)
+| Partition | Projects | Purpose |
+|---|---:|---|
+| Train | 22,385 | Fit vocabularies, feature transforms and model weights |
+| Validation | 4,799 | Choose hyperparameters and checkpoints by macro-F1 |
+| Test | 4,798 | Score fixed models and estimate uncertainty |
 
-| Model | Accuracy | Macro-F1 | Macro-F1 95 % CI |
-|---|---|---|---|
-| TF-IDF + LogReg | 0.476 | 0.372 | 0.352 to 0.387 |
-| Word2Vec + LogReg | 0.451 | 0.290 | 0.274 to 0.305 |
-| Word2Vec + MLP | 0.456 | 0.291 | 0.274 to 0.307 |
-| DistilBERT frozen + LogReg | 0.440 | 0.292 | 0.273 to 0.309 |
-| DistilBERT fine-tuned | 0.565 | 0.348 | 0.332 to 0.362 |
-| Text + metadata + LogReg | 0.496 | 0.374 | 0.354 to 0.391 |
-| Metadata only + LogReg | 0.146 | 0.026 | 0.023 to 0.028 |
-| Majority baseline | 0.108 | 0.005 | 0.005 to 0.005 |
+The split is stratified by level-2 class with seed 42. All 39 classes appear in every partition. Learned models are scored on test only in notebook 07, after selection. The fixed majority-class rule is also checked earlier; it does not tune or train on test. Macro-F1 averages the F1 of all classes equally, including classes with zero F1. Accuracy reports the share of correctly classified projects and is more sensitive to frequent classes.
 
-Paired bootstrap on macro-F1 (A minus B): TF-IDF is ahead of Word2Vec (+0.081), Word2Vec + MLP (+0.080), frozen DistilBERT (+0.080) and fine-tuned DistilBERT (+0.024, CI 0.001 to 0.042); all intervals exclude zero. Text + metadata minus TF-IDF is +0.002 (CI -0.013 to 0.016), so the metadata gain is not significant.
+| Representation or experiment | What it tests |
+|---|---|
+| TF-IDF + logistic regression | Whether sparse, topic-specific terms separate classes. The vocabulary and IDF weights are fitted on train only, with 16,971 features. |
+| Averaged Word2Vec + logistic regression or PyTorch MLP | Whether 200-dimensional vectors learned from training abstracts retain the signal. Averaging removes word order. The MLP compares eight configurations and uses early stopping on validation macro-F1. |
+| Frozen DistilBERT + logistic regression | Whether pretrained contextual features transfer without updating the encoder. We pool token vectors with the attention mask, excluding padding. |
+| Fine-tuned DistilBERT | Whether updating the encoder for the 39-way task improves on frozen features. The run uses three epochs and chooses its checkpoint on validation. |
+| Project metadata | Whether metadata alone predicts the category or adds measurable value alongside TF-IDF. The text-only control reuses the model from notebook 03. |
 
-![Model comparison on test](figures/07v5_model_comparison_test_revisada.png)
-![Confusion matrix, best basic model](figures/07v5_confusion_matrix_best_basic.png)
-![Per-class F1, best basic model](figures/07v5_per_class_f1_best_basic_revisada.png)
-![Extension, validation summary](figures/10v2_extension_validation_summary.png)
-![Text + metadata validation curve](figures/10v2_text_metadata_validation_curve.png)
+## Training details
 
-### Level 1 (6 classes), test
+### Preprocessing and representations
 
-| Model | Accuracy | Macro-F1 | Macro-F1 95 % CI |
-|---|---|---|---|
-| TF-IDF + LogReg | 0.657 | 0.612 | 0.594 to 0.629 |
-| Word2Vec + LogReg | 0.652 | 0.575 | 0.553 to 0.596 |
-| DistilBERT frozen + LogReg | 0.646 | 0.572 | 0.551 to 0.590 |
-| Majority baseline | 0.392 | 0.094 | 0.092 to 0.096 |
+The EDA finds 57 coordinating countries and a median of 276 words per labelled abstract. The 39 level-2 classes range from nine to 3,464 projects; the most frequent class alone accounts for about 10.8%. For the sparse and Word2Vec models, spaCy processes each abstract independently: lowercase lemmas, letters only, no stop words or one- and two-letter tokens. The fitted TF-IDF vocabulary uses unigrams, sublinear term frequency, `min_df=5` and `max_df=0.5`. Its 22,385 × 16,971 training matrix is 0.632% non-zero. DistilBERT reads the original abstracts; 28 exceeded the 512-token limit (0.09%). Masked mean pooling for frozen DistilBERT yields one 768-dimensional vector per project.
 
-Per-class results, bootstrap tables and raw outputs are in `results/`.
+![Abstract lengths and their spread](figures/eda_summary_length.png)
 
-## 4. Discussion
+<details>
+<summary>More exploratory figures: year, country and frequent terms</summary>
 
-- The simple TF-IDF model is the best basic model at both levels. With about 22,000 training abstracts and 39 classes, a sparse bag of words is hard to beat; averaging Word2Vec vectors loses information and frozen embeddings were not trained for this label set.
-- Macro-F1 and accuracy disagree for the fine-tuned model: its accuracy (0.565) is the highest, but its macro-F1 (0.348) is lower than TF-IDF. It does better on large classes and worse on rare ones. Class weighting in TF-IDF helps macro-F1, which is why we select by it.
-- Several classes have F1 near zero, mostly the rarest ones (author's reading, not tested per class).
-- Part of the error is label ambiguity: most projects carry several categories and only the first valid one is the label.
-- Metadata alone is nearly useless (0.026) and adds a non-significant +0.002 to text on test.
+![Number of labelled projects by start year](figures/eda_projects_per_year.png)
 
-## 5. Conclusions and limitations
+![Fifteen most common coordinating countries](figures/eda_projects_per_country.png)
 
-- Simple, well-tuned TF-IDF + logistic regression wins; more complex models did not pay off here.
-- Limitations: single 70/15/15 split (no cross-validation); fine-tuning was run once on a T4 with a fixed number of epochs; no hyperparameter search for the MLP and fine-tuning beyond the reported runs; label noise from the automatic labelling; `requirements.txt` is a draft with only measured versions.
+![Most frequent terms in the abstract corpus](figures/eda_top_terms.png)
 
-## 6. Reproduction
+![Word cloud of common terms in the abstract corpus](figures/eda_wordcloud.png)
 
-1. Place `projects.xlsx` and `SciVocCodes.xlsx` in a local data folder (not committed).
-2. Run `notebooks/01` to `11` in order (they were run on Google Colab; Drive paths in the notebooks must be adapted). Shared code is in `src/`; `datos_v3.py`, `evaluacion_v2.py` and `metadatos_v2.py` are the current versions, the others are earlier versions kept for traceability.
-3. `requirements.txt` lists the measured library versions.
+</details>
 
-## 7. Use of AI tools
 
-TODO (to be written by the team).
+### Training grids and checkpoints
 
-## 8. Contribution statement
+- **Logistic regression:** compare `C` in {0.1, 1, 10, 100} with and without balanced class weights. TF-IDF selects `C=1` with balanced weights; the averaged Word2Vec and frozen DistilBERT models select `C=0.1` without class weights. The latter lies at the edge of the grid, so it is not evidence that a smaller value would fail.
+- **Word2Vec:** fit five skip-gram epochs on training lemmas, with 200 dimensions, context window five, minimum count five, one worker and a fixed seed and hash. The vocabulary has 22,846 words. Out-of-vocabulary rates are 2.57%, 3.62% and 3.53% for train, validation and test; unknown words are ignored and an abstract with no known token receives the zero vector.
+- **Word2Vec MLP:** compare 256/512 hidden units, dropout 0.2/0.5, and weighted/unweighted cross-entropy. Use Adam and early stopping by validation macro-F1. The selected run uses 256 units, dropout 0.2, no class weights, and epoch 21.
+- **Fine-tuning:** update DistilBERT and a new 39-way head with AdamW (`2e-5`, weight decay `0.01`), linear warm-up for 10% of the steps, batch size 16 and mixed precision on a Colab T4. Validation macro-F1 across the three epochs was 0.2802, 0.3402 and 0.3645; epoch 3 supplied the saved predictions.
 
-TODO (to be written by the team).
+![TF-IDF validation curve across regularization strengths](figures/03_tfidf_logreg_validation_curve.png)
+
+<details>
+<summary>More validation curves: averaged Word2Vec and frozen DistilBERT</summary>
+
+![Logistic regression validation curves for averaged Word2Vec](figures/04_validation_curve.png)
+
+![Logistic regression validation curves for frozen DistilBERT](figures/08_bert_logreg_validation_curve.png)
+
+</details>
+
+![MLP learning curves for the best Word2Vec configuration](figures/05_learning_curves.png)
+![Fine-tuning loss and validation macro-F1 by epoch](figures/09_finetuning_learning_curves.png)
+
+## Results: 39 classes
+
+| Model | Validation macro-F1 | Test macro-F1 | Test accuracy |
+|---|---:|---:|---:|
+| Majority baseline | 0.005 | 0.005 | 0.108 |
+| TF-IDF + logistic regression | 0.397 | 0.372 | 0.476 |
+| Word2Vec + logistic regression | 0.328 | 0.290 | 0.451 |
+| Word2Vec + MLP | 0.345 | 0.291 | 0.456 |
+| Frozen DistilBERT + logistic regression | 0.309 | 0.292 | 0.440 |
+| Fine-tuned DistilBERT | 0.364 | 0.352 | 0.567 |
+| Metadata only + logistic regression | 0.026 | 0.026 | 0.146 |
+| Text + metadata + logistic regression | 0.411 | 0.374 | 0.496 |
+
+![Model macro-F1 and marginal 95% intervals on the held-out test split](figures/07v5_model_comparison_test_revisada.png)
+
+### Which differences are supported?
+
+The paired bootstrap resamples projects with replacement 1,000 times, using the same project indices for both models within each replicate. We interpret the 95% interval of the **difference**, not the overlap of individual-model intervals.
+
+| Test macro-F1 comparison (A minus B) | Difference | Paired 95% interval |
+|---|---:|---:|
+| TF-IDF minus Word2Vec + logistic regression | +0.0813 | [+0.0615, +0.1024] |
+| TF-IDF minus Word2Vec + MLP | +0.0803 | [+0.0587, +0.1007] |
+| TF-IDF minus frozen DistilBERT | +0.0799 | [+0.0581, +0.1016] |
+| TF-IDF minus fine-tuned DistilBERT | +0.0201 | [-0.0022, +0.0400] |
+| Text + metadata minus TF-IDF | +0.0024 | [-0.0132, +0.0162] |
+
+![Paired bootstrap differences and 95% intervals from the English rerun](figures/paired_macro_f1_differences.png)
+
+TF-IDF has the highest test macro-F1 point estimate among the basic models, while fine-tuned DistilBERT has the highest test accuracy. The paired macro-F1 interval for TF-IDF minus fine-tuned DistilBERT includes zero, so it establishes neither a difference nor equivalence.
+
+### What counts as an error?
+
+The best basic model (TF-IDF) made 2,512 test errors. Of these, 34.6% stayed within the correct level-1 field and 50.3% predicted a different level-2 category already assigned to that project. Those groups overlap, so their shares should not be added. The second result shows where the single-label choice can penalize a prediction for a plausible alternative. The class-by-class table also includes classes with only one to five test examples; their F1 is sensitive to a single prediction.
+
+![Shares of TF-IDF test errors by error pattern](figures/error_patterns.png)
+
+![Per-class held-out F1 for the selected basic model](figures/07v5_per_class_f1_best_basic_revisada.png)
+
+![Row-normalized confusion matrix for TF-IDF on the held-out split, grouped by parent field](figures/07v5_confusion_matrix_best_basic.png)
+
+## Metadata extension
+
+Can administrative information improve classification beyond the abstract? The five predictors are total cost, EU contribution, duration, coordinator country and number of participating countries. Zero total cost is treated as missing (431 cases); 11 projects have a missing date. We log-transform financial amounts, use train-only median imputation with missingness indicators, scale numeric features and one-hot encode coordinator country. Categories with fewer than 10 training projects are pooled. IDs, label codes, funding calls and topics are not included.
+
+Compare (1) metadata only, (2) the exact TF-IDF model reused from notebook 03, and (3) TF-IDF concatenated with weighted metadata. Notebook 10 checks that the text control reproduces 0.3965246 on validation before comparing models. It chooses the combined model from 24 configurations; the winner uses metadata weight 0.3, `C=10` and balanced class weights. Validation macro-F1 was 0.4111 versus 0.3965 for text alone, but on test the gain was only +0.0024, with paired interval [-0.0132, +0.0162]. That is not clear evidence for an improvement on the held-out projects.
+
+![Metadata-only, text-only and combined validation scores](figures/10v2_extension_validation_summary.png)
+
+<details>
+<summary>Combined-model validation curves</summary>
+
+![Combined text and metadata validation curves by regularization, feature weight and class weights](figures/10v2_text_metadata_validation_curve.png)
+
+</details>
+
+
+## Results: six top-level fields
+
+The best level-2 basic model on validation belonged to the logistic regression family. The level-1 experiment retrained that family on the six broader classes and compared it with mapping the best level-2 model's predictions to their parent fields. This branch did not fine-tune a separate level-1 Transformer.
+
+| Model | Test macro-F1 | Test accuracy |
+|---|---:|---:|
+| Majority baseline | 0.094 | 0.392 |
+| TF-IDF + logistic regression | 0.612 | 0.657 |
+| Word2Vec + logistic regression | 0.575 | 0.652 |
+| Frozen DistilBERT + logistic regression | 0.572 | 0.646 |
+| Parent field inferred from best level-2 model | 0.617 | 0.657 |
+
+The direct TF-IDF model minus the inferred parent field scored -0.0047 (paired 95% interval [-0.0179, +0.0082]). This run does not distinguish the two approaches at level 1.
+
+## Repository map
+
+| Location | Contents |
+|---|---|
+| `notebooks/` | Numbered English Colab notebooks, with aggregate output from the completed run. Notebook 07 is the final test evaluation and runs last. |
+| `src/` | Shared dataset, metadata and evaluation helpers, plus the results-plot script. |
+| `results/` | Training grids, test scores, bootstrap summaries and per-class metrics. The metadata extension uses `10v2_*`. Per-project predictions are not distributed. |
+| `figures/` | Exploratory plots, validation and learning curves, and held-out evaluation plots. |
+
+## Reproduction
+
+1. Put `projects.xlsx` and `SciVocCodes.xlsx` in a private data folder. Do not commit either file.
+2. Set `DATA_DIR` in the Colab notebooks to that folder (the public copies use the example path `MyDrive/CORDIS_DATA`). Place `datos.py`, `datos_v2.py`, `datos_v3.py`, `evaluacion_v2.py` and `metadatos_v2.py` from `src/` in the same folder. Keep the intermediate file names and schemas unchanged.
+3. Run in dependency order: **01 → 02 → 03 → 04 → 05 → 08 → 09 → 06 → 10 → 11 → 07**. The full embedding pass in 08 and fine-tuning in 09 need a GPU. Use a separate work folder when rerunning so prior results remain available.
+4. Notebook 06 needs the trained basic models and `09_predicciones.csv`, which notebook 09 generates in the work folder. Run notebook 07 only after the prediction files from 06, 10 and 11 are present and pass the split, class and ID checks.
+
+The rerun CSVs in `results/` include model grids, test metrics, paired differences and error counts. Hardware and library versions can change runtime and numerical results. The conclusions are limited to one grouped split and the configurations tested. This design does not isolate the effect of encoder size, training budget or label noise.
+
+## Software and sources
+
+- Inputs: CORDIS Horizon 2020 project abstracts and the EuroSciVoc vocabulary (European Commission). The source spreadsheets are not distributed with this repository.
+- Tools: Python, spaCy (`en_core_web_sm`), gensim, scikit-learn, PyTorch and Hugging Face Transformers (`distilbert-base-uncased`). Observed Colab versions include spaCy 3.8.18, gensim 4.4.0, scikit-learn 1.6.1, PyTorch 2.14.1 and Transformers 5.24.1. A single fully pinned environment was not tested.
+- Uncertainty: Bradley Efron and Robert J. Tibshirani, *An Introduction to the Bootstrap* (1993). The final notebook uses percentile intervals on paired resamples.
+
+## Use of AI tools
+
+Pending the team's own declaration.
+
+## Contribution statement
+
+Pending confirmation by the team.

@@ -1,20 +1,7 @@
-"""
-metadatos_v2.py - Variables de metadatos para la extensión "¿Qué aporta el texto?".
-
-Construye, en un único sitio, las variables que usan el notebook 10 y la evaluación final:
-    - log_coste_total      = log(1 + totalCost)
-    - log_contribucion_ue  = log(1 + ecMaxContribution)
-    - duracion_dias        = endDate - startDate, en días
-    - n_paises             = número de países participantes (entradas únicas de countryContr)
-    - pais_coordinador     = coordinatorCountry (categórica)
-
-NO se usan como predictores: projectID, etiquetas, códigos EuroSciVoc, publicaciones,
-patentes, ni identificadores de convocatoria o tema (fundingScheme, topic, masterCall,
-subCall), porque describen el programa temático y serían casi la propia etiqueta.
-
-El preprocesado (imputación, estandarización, one-hot) se devuelve SIN ajustar: el
-notebook lo ajusta solo con train.
-"""
+"""Metadata features for notebook 10: log total cost, log EU contribution, duration in
+days, number of participating countries, and coordinator country. Do not use IDs,
+labels, EuroSciVoc codes, publication or patent IDs, calls or topics as predictors.
+Return an unfitted preprocessor so it can be fitted on training data only."""
 
 import numpy as np
 import pandas as pd
@@ -32,18 +19,15 @@ PROHIBIDAS = ['projectID', 'label1', 'label2', 'euroSciVocCode', 'codigos',
 
 
 def numero_paises(texto):
-    """Número de países en countryContr ('BE|318125.0 DE|175000.0' -> 2). NaN si no hay dato."""
+    """Count unique country codes in countryContr (for example, 'BE|318125.0 DE|175000.0' gives 2). Return NaN for missing input."""
     if not isinstance(texto, str) or not texto.strip():
         return np.nan
     return len(set(x.split('|')[0].strip() for x in texto.split()))
 
 
 def pais_coordinador(texto):
-    """Normaliza códigos repetidos idénticos; preserva conjuntos distintos explícitos.
-
-    La auditoría encontró nueve registros de un único país repetido con ';'.
-    No se elige arbitrariamente un país si hay varios distintos.
-    """
+    """Deduplicate repeated coordinator codes while preserving distinct codes listed together.
+The audit found nine rows with a repeated code, separated by a semicolon."""
     if not isinstance(texto, str) or not texto.strip():
         return 'desconocido'
     codigos = sorted(set(c.strip() for c in texto.split(';') if c.strip()))
@@ -51,11 +35,7 @@ def pais_coordinador(texto):
 
 
 def comprobar_metadatos(data):
-    """Recuentos de calidad de los metadatos en bruto. No modifica nada.
-
-    Comprueba importes negativos, fechas invertidas
-    y los casos que se tratan como valor ausente en construir_metadatos.
-    """
+    """Count quality issues in raw metadata without changing the input rows."""
     duracion = (data['endDate'] - data['startDate']).dt.days
     formato_ok = data['countryContr'].map(
         lambda t: isinstance(t, str) and all('|' in x for x in t.split()))
@@ -73,41 +53,30 @@ def comprobar_metadatos(data):
 
 
 def construir_metadatos(data):
-    """DataFrame con las 5 variables predictoras, alineado con data (mismo índice).
-
-    Tratamiento de valores problemáticos (todos pasan a ausentes y se imputan después,
-    con la mediana de train, añadiendo una columna indicadora):
-    - importes negativos -> ausentes (no tienen sentido como coste o contribución);
-    - totalCost == 0 -> ausente: en esos proyectos la contribución UE es mayor que el
-      coste, lo que indica un coste no informado, no un coste real de 0;
-    - fechas ausentes o invertidas (fin < inicio) -> duración ausente;
-    - countryContr ausente o vacío -> número de países ausente.
-    """
-    coste = data['totalCost'].where(data['totalCost'] > 0)                  # 0 o negativo -> NaN
+    """Build the five predictors, aligned to the input index. Treat invalid amounts, zero total
+cost, missing or inverted dates, and missing participant countries as missing where relevant.
+Numeric imputation uses the training median and a missingness indicator."""
+    coste = data['totalCost'].where(data['totalCost'] > 0)                  # zero or negative -> NaN
     contribucion = data['ecMaxContribution'].where(data['ecMaxContribution'] >= 0)
     duracion = (data['endDate'] - data['startDate']).dt.days
-    duracion = duracion.where(duracion >= 0)                                # invertidas -> NaN
+    duracion = duracion.where(duracion >= 0)                                # inverted dates -> NaN
     X = pd.DataFrame({
-        'log_coste_total': np.log1p(coste),        # log: los importes están muy sesgados
+        'log_coste_total': np.log1p(coste),        # log transform for skewed amounts
         'log_contribucion_ue': np.log1p(contribucion),
         'duracion_dias': duracion.astype(float),
         'n_paises': data['countryContr'].map(numero_paises).astype(float),
         'pais_coordinador': data['coordinatorCountry'].map(pais_coordinador),
     }, index=data.index)
-    assert not set(X.columns) & set(PROHIBIDAS), 'Una variable prohibida se ha colado como predictor'
+    assert not set(X.columns) & set(PROHIBIDAS), 'A prohibited field appears among the predictors'
     return X
 
 
 def crear_preprocesador():
-    """Preprocesado SIN ajustar (se ajusta solo con train en el notebook).
-
-    - Numéricas: imputación por la mediana + indicador de valor ausente, y estandarización.
-    - País coordinador: one-hot; los países con menos de 10 proyectos EN TRAIN se agrupan
-      en una categoría "poco frecuente", y un país no visto en train se trata igual.
-    Salida dispersa, para poder concatenarla con el TF-IDF.
-    """
+    """Return an unfitted preprocessing pipeline. Impute numeric values with the training
+median and a missingness indicator, then scale. One-hot encode coordinator country with a
+minimum training frequency of 10. Use sparse output for concatenation with TF-IDF."""
     numerico = Pipeline([('imputar', SimpleImputer(strategy='median', add_indicator=True)),
                          ('escalar', StandardScaler())])
     categorico = OneHotEncoder(handle_unknown='infrequent_if_exist', min_frequency=10)
     return ColumnTransformer([('num', numerico, NUMERICAS), ('cat', categorico, CATEGORICAS)],
-                             sparse_threshold=1.0)   # devuelve siempre matriz dispersa
+                             sparse_threshold=1.0)   # keep the combined result sparse
