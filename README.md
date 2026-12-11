@@ -176,10 +176,10 @@ The rerun CSVs in `results/` include model grids, test metrics, paired differenc
 - Tools: Python, spaCy (`en_core_web_sm`), gensim, scikit-learn, PyTorch and Hugging Face Transformers (`distilbert-base-uncased`). Observed Colab versions include spaCy 3.8.18, gensim 4.4.0, scikit-learn 1.6.1, PyTorch 2.14.1 and Transformers 5.24.1. A single fully pinned environment was not tested.
 - Uncertainty: Bradley Efron and Robert J. Tibshirani, *An Introduction to the Bootstrap* (1993). The final notebook uses percentile intervals on paired resamples.
 
-## Use of AI tools
 
-Pending the team's own declaration.
 
 ## Contribution statement
 
-Pending confirmation by the team.
+* Javier del Río Tarque (notebooks 01–04): data preparation and labelling, exploratory analysis, the train/validation/test split, and the TF-IDF and Word2Vec baselines.
+* Samuel Sánchez García (notebooks 05, 08 and 09): the Word2Vec MLP, frozen DistilBERT embeddings, and DistilBERT fine-tuning.
+* Marcos Casielles Suárez (notebooks 06, 07, 10 and 11): prediction generation, final test evaluation and paired bootstrap, the metadata extension, and the level-1 experiment.
