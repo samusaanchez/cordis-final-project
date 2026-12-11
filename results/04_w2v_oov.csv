@@ -1,4 +1,4 @@
-conjunto,% palabras OOV,documentos sin vector
+set,% OOV words,documents without a vector
 train,2.57,1
 val,3.62,0
 test,3.53,0
