@@ -4,7 +4,6 @@ Final project for Data Processing, MSc in Telecommunication Engineering, Univers
 
 Can the abstract of a Horizon 2020 research project predict its EuroSciVoc category? We compare sparse word counts, averaged word vectors and Transformer embeddings on the same projects. TF-IDF with logistic regression gave the best macro-F1 among the basic models; fine-tuned DistilBERT had the highest accuracy. The choice depends on whether each category or each project gets equal weight.
 
-> Results below come from the completed English Colab rerun on 11 December 2026. The downloadable tables and plots in this repository contain the rerun results. The analysis below uses these results only.
 
 ## Contents
 
