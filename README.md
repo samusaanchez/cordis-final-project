@@ -172,7 +172,7 @@ The rerun CSVs in `results/` include model grids, test metrics, paired differenc
 ## Software and sources
 
 - Inputs: CORDIS Horizon 2020 project abstracts and the EuroSciVoc vocabulary (European Commission). The source spreadsheets are not distributed with this repository.
-- Tools: Python, spaCy (`en_core_web_sm`), gensim, scikit-learn, PyTorch and Hugging Face Transformers (`distilbert-base-uncased`). Observed Colab versions include spaCy 3.8.18, gensim 4.4.0, scikit-learn 1.6.1, PyTorch 2.14.1 and Transformers 5.24.1. A single fully pinned environment was not tested.
+- Tools: Python, spaCy (`en_core_web_sm`), gensim, scikit-learn, PyTorch and Hugging Face Transformers (`distilbert-base-uncased`). Observed Colab versions include spaCy 3.8.18, gensim 4.4.0, scikit-learn 1.6.1, PyTorch 2.14.1 and Transformers 5.24.1. 
 
 
 
