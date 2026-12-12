@@ -155,7 +155,7 @@ The direct TF-IDF model minus the inferred parent field scored -0.0047 (paired 9
 
 | Location | Contents |
 |---|---|
-| `notebooks/` | Numbered English Colab notebooks, with aggregate output from the completed run. Notebook 07 is the final test evaluation and runs last. |
+| `notebooks/` | Numbered Colab notebooks, with aggregate output from the completed run. Notebook 07 is the final test evaluation and runs last. |
 | `src/` | Shared dataset, metadata and evaluation helpers, plus the results-plot script. |
 | `results/` | Training grids, test scores, bootstrap summaries and per-class metrics. The metadata extension uses `10v2_*`. Per-project predictions are not distributed. |
 | `figures/` | Exploratory plots, validation and learning curves, and held-out evaluation plots. |
